@@ -7,7 +7,8 @@
  *   CM-3 RHYTHM  2 units  the tempo and the beat in the bar; history: the attacks, beats and bars
  *   CM-4 GUITAR  2 units  the tuner (nearest note, cents) and the chord's shape; history: the cents
  * Each history runs down from the top (newest), 0.1 s a step; the wheel goes back through 5 minutes,
- * a double-click comes back to now. The analysis is engine.ts / glide.ts.
+ * Ctrl+wheel (a trackpad pinch) zooms: time on all four together, and across NOTES (the keys) and the
+ * GUITAR cents about the pointer; a double-click comes back to now, unzoomed. The analysis is engine.ts / glide.ts.
  */
 import { audio } from '../../src/audio/audio-engine';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
@@ -25,7 +26,10 @@ const ascii = (s: string) => s.replace(/♯/g, '#').replace(/♭/g, 'b').toUpper
 
 /** Song Glide's voice colours, lowest line → highest */
 const VOICE_COLOURS = ['#f5c542', '#ece27a', '#d6ec8c', '#7fe3f0', '#f4f4ef'];
-const ROW = 2; // px a window (0.1 s)
+/** the zoom: px a window (0.1 s), the NOTES keys shown, the GUITAR cents either side */
+const Z0 = { row: 2, lo: MIDI_LO - 0.5, hi: MIDI_HI + 0.5, cents: 50 };
+const Z = { ...Z0 };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar';
 const MODS: { id: ModId; model: string; does: string; units: number; screens: number[] }[] = [
@@ -49,10 +53,11 @@ export class ScanalyzersView {
     this.el.addEventListener('wheel', (e) => {
       if (!(e.target as HTMLElement).closest('.sz-hist')) return;
       e.preventDefault();
-      this.back = Math.max(0, Math.min(scan.history.length - 10, this.back + Math.sign(e.deltaY) * 10));
+      if (e.ctrlKey) this.zoom(e);
+      else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / Z.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
-    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; this.dirty = true; } });
+    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(Z, Z0); this.dirty = true; } });
     const tick = () => {
       requestAnimationFrame(tick);
       if (this.el.offsetParent == null || !this.dirty) return;
@@ -61,6 +66,21 @@ export class ScanalyzersView {
     };
     tick();
     return this;
+  }
+
+  /** Ctrl+wheel / pinch: in (up, apart) or out; time everywhere, the keys or the cents about the pointer */
+  private zoom(e: WheelEvent): void {
+    const f = Math.exp(-clamp(e.deltaY, -60, 60) * 0.01);
+    Z.row = clamp(Z.row * f, 0.5, 24);
+    const c = e.target as HTMLCanvasElement;
+    const fx = clamp(e.offsetX / (c.clientWidth || 1), 0, 1);
+    if (c.dataset.szHist === 'notes') {
+      const mid = Z.lo + fx * (Z.hi - Z.lo);
+      const span = clamp((Z.hi - Z.lo) / f, 6, Z0.hi - Z0.lo);
+      Z.lo = clamp(mid - fx * span, Z0.lo, Z0.hi - span);
+      Z.hi = Z.lo + span;
+    } else if (c.dataset.szHist === 'guitar') Z.cents = clamp(Z.cents / f, 5, 50);
+    this.dirty = true;
   }
 
   private slot(m: (typeof MODS)[number]): string {
@@ -104,7 +124,7 @@ export class ScanalyzersView {
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
     this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', live && Number(b.dataset.szBeat) === scan.beatInBar));
-    const rows = h.slice(Math.max(0, end - 400), end).reverse(); // newest first
+    const rows = h.slice(Math.max(0, end - Math.ceil(800 / Z.row)), end).reverse(); // newest first
     for (const c of this.el.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
       const g = sized(c);
       if (!g) continue;
@@ -146,7 +166,7 @@ function drawChords(g: G, rows: Win[]): void {
   ctx.font = LABEL; ctx.textAlign = 'center'; ctx.fillStyle = g.ink;
   NOTE_NAMES.forEach((n, i) => ctx.fillText(n, i * cw + cw / 2, 9));
   rows.forEach((r, k) => {
-    const y = top + k * ROW;
+    const y = top + k * Z.row;
     if (y > h) return;
     let mx = 0;
     for (const v of r.chroma) if (v > mx) mx = v;
@@ -155,20 +175,20 @@ function drawChords(g: G, rows: Win[]): void {
       const a = r.chroma[i]! / mx;
       if (a < 0.08) continue;
       ctx.fillStyle = `rgba(255, 176, 46, ${(a * a).toFixed(3)})`;
-      ctx.fillRect(i * cw + 0.5, y, cw - 1, ROW);
+      ctx.fillRect(i * cw + 0.5, y, cw - 1, Math.max(2, Z.row));
     }
   });
   // a chord's name at its newest step; a rule where it began
   ctx.textAlign = 'left'; ctx.font = '700 11px Helvetica Neue, Helvetica, Arial, sans-serif';
   let k = 0;
-  while (k < rows.length && top + k * ROW < h) {
+  while (k < rows.length && top + k * Z.row < h) {
     const c = rows[k]!.chord;
     let j = k;
     while (j + 1 < rows.length && rows[j + 1]!.chord === c) j++;
     if (c) {
       ctx.fillStyle = 'rgba(255, 176, 46, 0.18)';
-      ctx.fillRect(lx - 3, top + k * ROW, w - lx + 3, (j - k + 1) * ROW - 1);
-      if ((j - k + 1) * ROW >= 10) { ctx.fillStyle = g.ink; ctx.fillText(c, lx, top + k * ROW + 10); }
+      ctx.fillRect(lx - 3, top + k * Z.row, w - lx + 3, (j - k + 1) * Z.row - 1);
+      if ((j - k + 1) * Z.row >= 10) { ctx.fillStyle = g.ink; ctx.fillText(c, lx, top + k * Z.row + 10); }
     }
     k = j + 1;
   }
@@ -177,21 +197,23 @@ function drawChords(g: G, rows: Win[]): void {
 /** The voice lines over a keyboard, MIDI 28 (E1) … 100 (E7) across */
 function drawNotes(g: G, rows: Win[]): void {
   const { ctx, w, h } = g;
-  const top = 14, n = MIDI_HI - MIDI_LO + 1, kw = w / n;
-  const x = (m: number) => (m - MIDI_LO + 0.5) * kw;
-  for (let m = MIDI_LO; m <= MIDI_HI; m++) {
+  const top = 14, kw = w / (Z.hi - Z.lo);
+  const x = (m: number) => (m - Z.lo) * kw;
+  for (let m = Math.ceil(Z.lo); m <= Math.floor(Z.hi); m++) {
     const black = [1, 3, 6, 8, 10].includes(m % 12);
     ctx.fillStyle = black ? '#111' : '#e8e4d8';
-    ctx.fillRect((m - MIDI_LO) * kw, 0, kw - 0.4, black ? 8 : 12);
+    ctx.fillRect(x(m - 0.5), 0, kw - 0.4, black ? 8 : 12);
     if (m % 12 === 0) { ctx.fillStyle = g.dim; ctx.fillRect(x(m) - 0.5, top, 1, h - top); }
+    // zoomed in far enough, every key carries its name
+    if (kw >= 16 && !black) { ctx.fillStyle = g.ink; ctx.font = LABEL; ctx.textAlign = 'center'; ctx.fillText(noteName(m), x(m), top + 9); }
   }
-  ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.lineWidth = 4; ctx.lineCap = 'round';
   for (let v = 0; v < VOICES; v++) {
     ctx.strokeStyle = VOICE_COLOURS[v]!;
     ctx.beginPath();
     let pen = false, prev = NaN;
     rows.forEach((r, k) => {
-      const y = top + k * ROW + ROW / 2;
+      const y = top + k * Z.row + Z.row / 2;
       if (y > h) return;
       const m = r.voices[v]!;
       if (isNaN(m)) { pen = false; prev = NaN; return; }
@@ -208,14 +230,14 @@ function drawRhythm(g: G, rows: Win[]): void {
   const { ctx, w, h } = g;
   let bar = 0;
   rows.forEach((r, k) => {
-    const y = k * ROW;
+    const y = k * Z.row;
     if (y > h) return;
     if (r.beat) {
       ctx.fillStyle = r.beat === 2 ? 'rgba(255, 59, 47, 0.9)' : g.dim;
-      ctx.fillRect(0, y, w, 1);
+      ctx.fillRect(0, y, w, r.beat === 2 ? 2 : 1);
       if (r.beat === 2 && ++bar) { ctx.fillStyle = g.ink; ctx.font = LABEL; ctx.textAlign = 'right'; ctx.fillText('▸', w - 2, y + 9); }
     }
-    if (r.onset > 0) { ctx.fillStyle = '#ffb02e'; ctx.fillRect(0, y, Math.max(2, r.onset * w * 0.85), ROW); }
+    if (r.onset > 0) { ctx.fillStyle = '#ffb02e'; ctx.fillRect(0, y, Math.max(3, r.onset * w * 0.85), Math.max(4, Z.row)); }
   });
 }
 
@@ -233,18 +255,20 @@ const IN_TUNE = 5;
 /** the cents of each step, ±50 across, the in-tune band down the middle */
 function drawCents(g: G, rows: Win[]): void {
   const { ctx, w, h } = g;
-  const x = (c: number) => w / 2 + (c / 50) * (w / 2 - 4);
+  const x = (c: number) => w / 2 + (c / Z.cents) * (w / 2 - 4);
   ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
   ctx.fillRect(x(-IN_TUNE), 0, x(IN_TUNE) - x(-IN_TUNE), h);
   ctx.fillStyle = g.dim;
-  for (const c of [-25, 25]) ctx.fillRect(x(c), 0, 1, h);
+  const step = Z.cents > 30 ? 25 : Z.cents > 12 ? 10 : 5;
+  ctx.font = LABEL; ctx.textAlign = 'center';
+  for (let c = -Math.floor(Z.cents / step) * step; c <= Z.cents; c += step) if (c && Math.abs(c) < Z.cents) { ctx.fillStyle = g.dim; ctx.fillRect(x(c), 0, 1, h); ctx.fillStyle = g.ink; ctx.fillText(c > 0 ? `+${c}` : `${c}`, x(c), h - 3); }
   rows.forEach((r, k) => {
-    const y = k * ROW;
+    const y = k * Z.row;
     if (y > h) return;
     const t = tuning(r.hz);
     if (!t) return;
     ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? '#4ade80' : t.string >= 0 ? '#ffb02e' : 'rgba(255, 176, 46, 0.45)';
-    ctx.fillRect(x(t.cents) - 1.5, y, 3, ROW);
+    ctx.fillRect(x(t.cents) - 3, y, 6, Math.max(3, Z.row));
   });
 }
 
@@ -271,7 +295,7 @@ function drawTuner(g: G, t: Tune | null): void {
   ctx.fillRect(x(-IN_TUNE), y0, x(IN_TUNE) - x(-IN_TUNE), h - y0 - 12);
   if (t) {
     ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? '#4ade80' : '#ff3b2f';
-    ctx.fillRect(x(Math.max(-50, Math.min(50, t.cents))) - 1.5, y0, 3, h - y0 - 12);
+    ctx.fillRect(x(Math.max(-50, Math.min(50, t.cents))) - 3, y0, 6, h - y0 - 12);
   }
 }
 

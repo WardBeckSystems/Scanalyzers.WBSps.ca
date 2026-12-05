@@ -3,7 +3,7 @@
 SCANALYZERS, a rack of the Ward-Beck XTM: the Scanalyzer's song analyzer (Song Glide), live on whatever the XTM
 meters (sound card, browser tab or an MXL flow from the TAP). Song Glide's rows are each a module, and a guitar tuner
 makes the rack ten wide. Every module has a red dot-matrix screen for now and a history beneath it: newest at the top,
-0.1 s a step, five minutes kept; the wheel goes back, a double-click returns to now.
+0.1 s a step, five minutes kept; the wheel goes back; Ctrl+wheel (a trackpad pinch) zooms in: time on all four together, and across NOTES (the keys, named when wide enough) and the GUITAR cents about the pointer; a double-click returns to now, unzoomed.
 
 | Module | Units | Screen | History |
 |---|---|---|---|
