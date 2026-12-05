@@ -16,6 +16,7 @@ import { audio } from '../../src/audio/audio-engine';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import type { Win } from './engine';
 import { scan } from './scan';
+import { onShown, ShownFrames } from '../../src/modules/visible-loop';
 import { MIDI_LO, MIDI_HI, NOTE_NAMES, VOICES, chordOdds, noteName } from './glide';
 import { parseChord, voicings, windowStart, TUNING, STRING_NAMES, type Frets, type Voicing } from './chords.js';
 
@@ -49,10 +50,20 @@ export class ScanalyzersView {
   private back = 0;
   private dirty = true;
   private screens = new Map<string, string>();
+  /** what is on the beat lamps, the tuner and the chord box now (drawn again only on a change) */
+  private beat = -2;
+  private drawn = { tuner: '', shape: '' };
   constructor(private el: HTMLElement) {}
 
   build(): this {
-    audio.blockTaps.add((l, r, rate) => scan.push(l, r, rate));
+    // lazy: the metered blocks go to the analysis only while the rack is on screen (the tap off, the worker ended)
+    const tap = (l: Float32Array, r: Float32Array, rate: number) => scan.push(l, r, rate);
+    const frames = new ShownFrames(() => { if (!this.dirty) return; this.dirty = false; this.paint(); });
+    onShown(this.el, (on) => {
+      if (on) { scan.start(); audio.blockTaps.add(tap); this.dirty = true; }
+      else { audio.blockTaps.delete(tap); scan.stop(); }
+    });
+    frames.watch(this.el);
     scan.onChange(() => { this.dirty = true; });
     this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m)).join('')}</div>`;
     this.el.addEventListener('wheel', (e) => {
@@ -72,13 +83,6 @@ export class ScanalyzersView {
       this.dirty = true;
     });
     this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(Z, Z0); this.dirty = true; } });
-    const tick = () => {
-      requestAnimationFrame(tick);
-      if (this.el.offsetParent == null || !this.dirty) return;
-      this.dirty = false;
-      this.paint();
-    };
-    tick();
     return this;
   }
 
@@ -140,7 +144,11 @@ export class ScanalyzersView {
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
-    this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', live && Number(b.dataset.szBeat) === scan.beatInBar));
+    const beat = live ? scan.beatInBar : -1;
+    if (beat !== this.beat) {
+      this.beat = beat;
+      this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', Number(b.dataset.szBeat) === beat));
+    }
     const rows = h.slice(Math.max(0, end - Math.ceil(800 / Z.row)), end).reverse(); // newest first
     for (const c of this.el.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
       const g = sized(c);
@@ -151,12 +159,14 @@ export class ScanalyzersView {
       else if (id === 'rhythm') drawRhythm(g, rows);
       else drawCents(g, rows);
     }
+    // the tuner and the chord box drawn again only when what they show (or their size, or the theme) changed
+    const look = `${document.documentElement.className}|${document.body.className}`;
     const tuner = this.el.querySelector<HTMLCanvasElement>('canvas[data-sz-tuner]');
-    const tg = tuner && sized(tuner);
-    if (tg) drawTuner(tg, t);
+    const tk = tuner && `${look}|${tuner.clientWidth}x${tuner.clientHeight}|${t ? `${t.note}${t.cents}/${t.string}` : ''}`;
+    if (tuner && tk !== this.drawn.tuner) { this.drawn.tuner = tk!; const tg = sized(tuner); if (tg) drawTuner(tg, t); }
     const shape = this.el.querySelector<HTMLCanvasElement>('canvas[data-sz-shape]');
-    const sg = shape && sized(shape);
-    if (sg) drawShape(sg, now?.chord ?? null);
+    const sk = shape && `${look}|${shape.clientWidth}x${shape.clientHeight}|${now?.chord ?? ''}`;
+    if (shape && sk !== this.drawn.shape) { this.drawn.shape = sk!; const sg = sized(shape); if (sg) drawShape(sg, now?.chord ?? null); }
   }
 }
 
