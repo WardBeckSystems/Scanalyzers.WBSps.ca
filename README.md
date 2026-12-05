@@ -1,0 +1,21 @@
+# Scanalyzers.WBSps.ca
+
+SCANALYZERS, a rack of the Ward-Beck XTM: the Scanalyzer's song analyzer (Song Glide), live on whatever the XTM
+meters (sound card, browser tab or an MXL flow from the TAP). Song Glide's rows are each a module, and a guitar tuner
+makes the rack ten wide. Every module has a red dot-matrix screen for now and a history beneath it: newest at the top,
+0.1 s a step, five minutes kept; the wheel goes back, a double-click returns to now.
+
+| Module | Units | Screen | History |
+|---|---|---|---|
+| **SA-1 CHORDS** | 3 | the key (Krumhansl-Schmuckler over the last ≈ 20 s), the chord now | the 12 pitch classes lit by their share; each chord where it holds |
+| **SA-2 NOTES** | 3 | the sounding notes | up to five voice lines over a keyboard, E1 … E7 |
+| **SA-3 RHYTHM** | 2 | the tempo; four lamps for the beat in the bar | the attacks, a rule on every beat, red on each downbeat |
+| **SA-4 GUITAR** | 2 | the nearest note and its cents | the six strings and a ±50 cent needle; the cents, green within ±5; the chord now as a chord box |
+
+`web/engine.ts` takes every metered block (`XtmAudioEngine.blockTaps`) and analyses a window of 8192 samples every
+0.1 s; `web/glide.ts` is the analysis; `web/index.ts` draws the rack; `web/scanalyzers.css`.
+
+Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved, except the parts ported
+from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
+the Song Glide and song assay analysis (SCANALYZER.Like.audio), the FFT (AUDIO.PitchClass-SongAnalyzer) and the pitch
+detector (WEB.Frontend-Assets `pitch-detect.js`).
