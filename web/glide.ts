@@ -92,6 +92,25 @@ export function detectChord(chroma: ArrayLike<number>): Chord | null {
   return best && best.score > 0.45 ? best : null;
 }
 
+/** The likeliest chords for a chroma, with their probabilities (a softmax of the match scores; the n shown share
+ *  what the whole set gives them, so a clear chord reads high and an unclear one spreads out). */
+export function chordOdds(chroma: ArrayLike<number>, n = 3): { name: string; p: number }[] {
+  let norm = 0;
+  for (let i = 0; i < 12; i++) norm += chroma[i]! * chroma[i]!;
+  if (!(norm > 0)) return [];
+  norm = Math.sqrt(norm);
+  const all: { name: string; s: number }[] = [];
+  for (let r = 0; r < 12; r++) for (const ct of CHORD_TYPES) {
+    let dot = 0;
+    for (const iv of ct.iv) dot += chroma[(r + iv) % 12]!;
+    all.push({ name: NOTE_NAMES[r] + ct.suffix, s: (dot / (norm * Math.sqrt(ct.iv.length))) * ct.prior });
+  }
+  const T = 0.035, top = Math.max(...all.map((c) => c.s));
+  let sum = 0;
+  for (const c of all) sum += Math.exp((c.s - top) / T);
+  return all.sort((a, b) => b.s - a.s).slice(0, n).filter((c) => c.s > 0.45).map((c) => ({ name: c.name, p: Math.exp((c.s - top) / T) / sum }));
+}
+
 export const chordLabel = (c: { root: number; suffix: string }) => NOTE_NAMES[c.root] + c.suffix;
 
 // ── Voices (Song Glide) ─────────────────────────────────────────────────────────

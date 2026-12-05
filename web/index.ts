@@ -6,6 +6,8 @@
  *   CM-2 NOTES   3 units  the sounding notes; history: up to five voice lines over a keyboard
  *   CM-3 RHYTHM  2 units  the tempo and the beat in the bar; history: the attacks, beats and bars
  *   CM-4 GUITAR  2 units  the tuner (nearest note, cents) and the chord's shape; history: the cents
+ * SLOW on CM-1 (user, 2026-12-04: "a slower version or less detailed drawing one … with a probability"): the
+ * history a chord guess each 2 s (the windows' pitch classes summed), the likeliest three and how likely each is.
  * Each history runs down from the top (newest), 0.1 s a step; the wheel goes back through 5 minutes,
  * Ctrl+wheel (a trackpad pinch) zooms: time on all four together, and across NOTES (the keys) and the
  * GUITAR cents about the pointer; a double-click comes back to now, unzoomed. The analysis is engine.ts / glide.ts.
@@ -14,7 +16,7 @@ import { audio } from '../../src/audio/audio-engine';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import type { Win } from './engine';
 import { scan } from './scan';
-import { MIDI_LO, MIDI_HI, NOTE_NAMES, VOICES, noteName } from './glide';
+import { MIDI_LO, MIDI_HI, NOTE_NAMES, VOICES, chordOdds, noteName } from './glide';
 import { parseChord, voicings, windowStart, TUNING, STRING_NAMES, type Frets, type Voicing } from './chords.js';
 
 const DM_ON = '#ff3b2f', DM_OFF = 'rgba(255, 59, 47, 0.08)';
@@ -28,6 +30,10 @@ const ascii = (s: string) => s.replace(/♯/g, '#').replace(/♭/g, 'b').toUpper
 /** the zoom: px a window (0.1 s), the NOTES keys shown, the GUITAR cents either side */
 const Z0 = { row: 2, lo: MIDI_LO - 0.5, hi: MIDI_HI + 0.5, cents: 50 };
 const Z = { ...Z0 };
+/** SLOW: windows (0.1 s) a guess */
+const BLOCK = 20;
+const SLOW_KEY = 'xtm.sz.slow';
+let slow = (() => { try { return localStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } })();
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar';
@@ -56,6 +62,15 @@ export class ScanalyzersView {
       else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / Z.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
+    this.el.addEventListener('click', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow]');
+      if (!k) return;
+      slow = !slow;
+      try { localStorage.setItem(SLOW_KEY, slow ? '1' : '0'); } catch {}
+      k.classList.toggle('active', slow);
+      k.setAttribute('aria-pressed', String(slow));
+      this.dirty = true;
+    });
     this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(Z, Z0); this.dirty = true; } });
     const tick = () => {
       requestAnimationFrame(tick);
@@ -85,6 +100,7 @@ export class ScanalyzersView {
   private slot(m: (typeof MODS)[number]): string {
     const w = 175 * m.units;
     const lamps = m.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((n) => `<i data-sz-beat="${n - 1}"><b>${n}</b></i>`).join('')}</div>` : '';
+    const keys = m.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>` : '';
     const box = m.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = m.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
     return `<div class="ir-slot sz-slot" data-rack-units="${m.units}" style="width:${w}px;min-width:${w}px">
@@ -92,7 +108,7 @@ export class ScanalyzersView {
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${m.model}</span></div>
         <div class="wbs-mod-grp sz-face">
           <div class="sz-screens">${m.screens.map((c, i) => `<div class="sz-screen" data-sz-screen="${m.id}${i}" style="flex:${c}"></div>`).join('')}</div>
-          ${lamps}${box}
+          ${lamps}${keys}${box}
           <canvas class="sz-hist" data-sz-hist="${m.id}"></canvas>
           ${shape}
         </div>
@@ -116,7 +132,9 @@ export class ScanalyzersView {
     const ago = live ? '' : `-${((this.back * 0.1) | 0)}S`;
     // the screens: now, or the moment at the top of the history when scrolled back
     this.screen('chords0', ago || ascii(scan.key?.name ?? '--'), 8);
-    this.screen('chords1', ascii(now?.chord ?? '--'), 8);
+    // SLOW: the guess of the 2 s up to the top of the history, and how likely
+    const guess = slow ? chordOdds(sumChroma(h, Math.max(0, end - BLOCK), end))[0] : undefined;
+    this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.p * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
     const notes = now ? [...now.voices].filter((v) => !isNaN(v)).map((v) => ascii(noteName(v))) : [];
     this.screen('notes0', notes.length ? notes.join(' ') : '--', 17);
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
@@ -128,7 +146,7 @@ export class ScanalyzersView {
       const g = sized(c);
       if (!g) continue;
       const id = c.dataset.szHist as ModId;
-      if (id === 'chords') drawChords(g, rows);
+      if (id === 'chords') { if (slow) drawGuesses(g, h, end); else drawChords(g, rows); }
       else if (id === 'notes') drawNotes(g, rows);
       else if (id === 'rhythm') drawRhythm(g, rows);
       else drawCents(g, rows);
@@ -160,6 +178,43 @@ function sized(c: HTMLCanvasElement): G | null {
 }
 
 const LABEL = '600 9px ui-monospace, monospace';
+
+/** The pitch classes of windows [a, b) summed */
+function sumChroma(h: Win[], a: number, b: number): Float32Array {
+  const c = new Float32Array(12);
+  for (let i = a; i < b; i++) for (let k = 0; k < 12; k++) c[k] += h[i]!.chroma[k]!;
+  return c;
+}
+
+/** SLOW: a row each 2 s (on the history's own clock, so rows hold still), newest at the top: the likeliest chord and
+ *  its probability as a bar, the next two smaller under it */
+function drawGuesses(g: G, h: Win[], end: number): void {
+  const { ctx, w } = g;
+  const rowH = Math.max(34, BLOCK * Z.row);
+  const last = Math.floor((end - 1) / BLOCK);
+  ctx.textBaseline = 'alphabetic';
+  for (let b = last, y = 2; b >= 0 && y < g.h; b--, y += rowH) {
+    const a = b * BLOCK, z = Math.min(end, a + BLOCK);
+    const odds = chordOdds(sumChroma(h, a, z));
+    ctx.fillStyle = g.dim; ctx.fillRect(0, y + rowH - 1, w, 1);
+    if (!odds.length) { ctx.fillStyle = g.ink; ctx.globalAlpha = 0.4; ctx.font = LABEL; ctx.fillText('—', 6, y + 14); ctx.globalAlpha = 1; continue; }
+    odds.forEach((o, i) => {
+      const big = i === 0, lh = big ? Math.min(rowH * 0.5, 22) : (rowH - Math.min(rowH * 0.5, 22) - 4) / 2;
+      const yy = big ? y + 2 : y + 2 + Math.min(rowH * 0.5, 22) + 2 + (i - 1) * lh;
+      const bw = (w - 120) * o.p;
+      ctx.fillStyle = g.mark; ctx.globalAlpha = big ? 0.85 : 0.4;
+      ctx.fillRect(110, yy + 2, Math.max(1, bw), lh - 4);
+      ctx.globalAlpha = big ? 1 : 0.65;
+      ctx.fillStyle = g.ink;
+      ctx.font = `${big ? 800 : 600} ${Math.round(clamp(lh * 0.8, 8, 18))}px Helvetica Neue, Helvetica, Arial, sans-serif`;
+      ctx.textAlign = 'left'; ctx.fillText(o.name, 6, yy + lh * 0.8);
+      ctx.font = `600 ${Math.round(clamp(lh * 0.55, 8, 12))}px ui-monospace, monospace`;
+      ctx.textAlign = 'right'; ctx.fillText(`${Math.round(o.p * 100)}%`, 104, yy + lh * 0.75);
+      ctx.globalAlpha = 1;
+    });
+  }
+  ctx.textAlign = 'left';
+}
 
 /** 12 pitch-class columns (C … B) lit by their share; the chord names where they change */
 function drawChords(g: G, rows: Win[]): void {

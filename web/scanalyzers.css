@@ -25,3 +25,6 @@
 .sz-mod .sz-lamps i.sz-on::before { background: #ffb02e; box-shadow: 0 0 8px rgba(255, 176, 46, 0.8); }
 .sz-mod .sz-lamps i[data-sz-beat="0"].sz-on::before { background: #ff3b2f; box-shadow: 0 0 8px rgba(255, 59, 47, 0.8); }
 .sz-mod .sz-lamps b { font: inherit; }
+/* CM-1's SLOW key (a chord guess each 2 s, with its probability) */
+.sz-keys { display: flex; justify-content: flex-end; flex: none; }
+.sz-keys .wbs-key { width: auto; padding: 0 10px; }
