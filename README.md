@@ -12,7 +12,7 @@ makes the rack ten wide. Every module has a red dot-matrix screen for now and a 
 | **CM-3 RHYTHM** | 2 | the tempo; four lamps for the beat in the bar | the attacks, a rule on every beat, red on each downbeat |
 | **CM-4 GUITAR** | 2 | the nearest note and its cents | the six strings and a ±50 cent needle; the cents, green within ±5; the chord now as a chord box |
 
-`web/engine.ts` takes every metered block (`XtmAudioEngine.blockTaps`) and analyses a window of 8192 samples every
+`web/scan.ts` hands every metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`), off the page's thread; there `web/engine.ts` analyses a window of 8192 samples every
 0.1 s; `web/glide.ts` is the analysis; `web/index.ts` draws the rack; `web/scanalyzers.css`.
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved, except the parts ported

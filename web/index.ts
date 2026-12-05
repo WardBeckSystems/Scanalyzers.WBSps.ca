@@ -12,7 +12,8 @@
  */
 import { audio } from '../../src/audio/audio-engine';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
-import { scan, type Win } from './engine';
+import type { Win } from './engine';
+import { scan } from './scan';
 import { MIDI_LO, MIDI_HI, NOTE_NAMES, VOICES, noteName } from './glide';
 import { parseChord, voicings, windowStart, TUNING, STRING_NAMES, type Frets, type Voicing } from './chords.js';
 

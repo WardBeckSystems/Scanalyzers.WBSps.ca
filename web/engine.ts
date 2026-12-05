@@ -253,5 +253,3 @@ export class ScanEngine {
   }
 }
 
-/** One engine for the page: the meters' input, analysed whether the rack is open or not (it has a history). */
-export const scan = new ScanEngine();

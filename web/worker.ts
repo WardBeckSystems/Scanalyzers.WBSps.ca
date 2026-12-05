@@ -1,0 +1,10 @@
+/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/** The SCANALYZERS' analysis off the page's thread: blocks in, each 0.1 s window (and the key, tempo, beat) out. */
+import { ScanEngine } from './engine';
+
+const e = new ScanEngine();
+e.onChange(() => {
+  const win = e.history[e.history.length - 1];
+  (self as unknown as Worker).postMessage({ win, key: e.key, bpm: e.bpm, beatInBar: e.beatInBar });
+});
+self.onmessage = (m: MessageEvent<{ x: Float32Array; rate: number }>) => e.push(m.data.x, m.data.x, m.data.rate);
