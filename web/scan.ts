@@ -3,12 +3,15 @@
  * The page's side of the SCANALYZERS engine: every metered block (mono) goes to the worker (worker.ts), which
  * runs engine.ts; each window it sends back joins the history here. The page's thread only copies samples.
  * Lazy (user, 2026-12-04: "if not on screen … not consuming things"): the worker is made when the rack comes on
- * screen (start) and ended when it goes (stop); the history kept here stays, and grows only while it shows.
+ * screen (start) and ended when it goes (stop); the history kept here grows only while it shows.
+ * Nothing older than 5 minutes, ever (user, 2026-12-05: "no more than 5 min history ever"): each window is
+ * stamped when it arrives and purged by the wall clock, on screen or off.
  */
 import type { Key } from './glide';
 import type { Win } from './engine';
 
 const KEEP = 3000; // five minutes, as engine.ts
+const MAX_AGE_MS = 5 * 60 * 1000;
 
 class Scan {
   readonly history: Win[] = [];
@@ -17,6 +20,20 @@ class Scan {
   beatInBar = -1;
   private changed = new Set<() => void>();
   private worker: Worker | null = null;
+  /** when each window in the history arrived (performance.now()) */
+  private at: number[] = [];
+  constructor() { setInterval(() => this.purge(), 5000); }
+  /** Drops every window older than 5 minutes (the worker's audio clock restarts each start, so the wall clock rules) */
+  private purge(): void {
+    const old = performance.now() - MAX_AGE_MS;
+    let n = 0;
+    while (n < this.at.length && this.at[n]! < old) n++;
+    if (this.history.length > KEEP) n = Math.max(n, this.history.length - KEEP);
+    if (!n) return;
+    this.history.splice(0, n);
+    this.at.splice(0, n);
+    this.changed.forEach((fn) => fn());
+  }
   /** The analysis on: the worker made */
   start(): void {
     if (this.worker) return;
@@ -24,12 +41,13 @@ class Scan {
     this.worker.onmessage = (m: MessageEvent<{ win: Win; key: Key | null; bpm: number; beatInBar: number }>) => {
       const d = m.data;
       this.history.push(d.win);
-      if (this.history.length > KEEP) this.history.splice(0, this.history.length - KEEP);
+      this.at.push(performance.now());
+      this.purge();
       this.key = d.key; this.bpm = d.bpm; this.beatInBar = d.beatInBar;
       this.changed.forEach((fn) => fn());
     };
   }
-  /** The analysis off: the worker ended (nothing runs, nothing is held but the history) */
+  /** The analysis off: the worker ended (nothing runs; the history left is purged as it ages) */
   stop(): void {
     this.worker?.terminate();
     this.worker = null;

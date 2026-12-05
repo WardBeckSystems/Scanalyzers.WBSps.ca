@@ -3,7 +3,7 @@
 SCANALYZERS, two racks of the Ward-Beck XTM's data tools (the SCIENCE drop-up): the Scanalyzer's song analyzer (Song Glide) and its spectrum, waterfall and song assay, live on whatever the XTM meters
 (sound card, browser tab or an MXL flow from the TAP). Song Glide's rows are each a module, and a guitar tuner makes
 the first rack ten wide; SPECTRUM, WATERFALL and ASSAY the second. Every module has a red dot-matrix screen and a history beneath it, a window in the theme's meter
-face (lamp-lit, its ink and its red, `--sz-*` per theme): newest at the top, 0.1 s a step, five minutes kept; the
+face (lamp-lit, its ink and its red, `--sz-*` per theme): newest at the top, 0.1 s a step, five minutes kept and never more (older windows purged, on screen or off); the
 wheel goes back; Ctrl+wheel (a trackpad pinch) zooms in: time on all four together, and across NOTES (the keys, named
 when wide enough) and the GUITAR cents about the pointer; a double-click returns to now, unzoomed.
 

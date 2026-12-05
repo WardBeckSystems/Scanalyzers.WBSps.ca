@@ -139,6 +139,7 @@ export class ScanalyzersView {
 
   private paint(): void {
     const h = scan.history;
+    this.back = Math.min(this.back, Math.max(0, h.length - 10)); // the history purged under a scroll-back
     const live = this.back === 0;
     const end = h.length - this.back;
     const now = h[end - 1];
