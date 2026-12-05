@@ -7,10 +7,10 @@ makes the rack ten wide. Every module has a red dot-matrix screen for now and a 
 
 | Module | Units | Screen | History |
 |---|---|---|---|
-| **SA-1 CHORDS** | 3 | the key (Krumhansl-Schmuckler over the last ≈ 20 s), the chord now | the 12 pitch classes lit by their share; each chord where it holds |
-| **SA-2 NOTES** | 3 | the sounding notes | up to five voice lines over a keyboard, E1 … E7 |
-| **SA-3 RHYTHM** | 2 | the tempo; four lamps for the beat in the bar | the attacks, a rule on every beat, red on each downbeat |
-| **SA-4 GUITAR** | 2 | the nearest note and its cents | the six strings and a ±50 cent needle; the cents, green within ±5; the chord now as a chord box |
+| **CM-1 CHORDS** | 3 | the key (Krumhansl-Schmuckler over the last ≈ 20 s), the chord now | the 12 pitch classes lit by their share; each chord where it holds |
+| **CM-2 NOTES** | 3 | the sounding notes | up to five voice lines over a keyboard, E1 … E7 |
+| **CM-3 RHYTHM** | 2 | the tempo; four lamps for the beat in the bar | the attacks, a rule on every beat, red on each downbeat |
+| **CM-4 GUITAR** | 2 | the nearest note and its cents | the six strings and a ±50 cent needle; the cents, green within ±5; the chord now as a chord box |
 
 `web/engine.ts` takes every metered block (`XtmAudioEngine.blockTaps`) and analyses a window of 8192 samples every
 0.1 s; `web/glide.ts` is the analysis; `web/index.ts` draws the rack; `web/scanalyzers.css`.

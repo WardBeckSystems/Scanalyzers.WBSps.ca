@@ -2,10 +2,10 @@
 /**
  * SCANALYZERS: the Scanalyzer's song analyzer (APK.audio SCANALYZER.Like.audio, Song Glide) as a rack, live,
  * on what the XTM meters. Song Glide's rows each get a module, and the guitar tuner one more (a rack of ten):
- *   SA-1 CHORDS  3 units  the key, the chord now; history: the 12 pitch classes and each chord change
- *   SA-2 NOTES   3 units  the sounding notes; history: up to five voice lines over a keyboard
- *   SA-3 RHYTHM  2 units  the tempo and the beat in the bar; history: the attacks, beats and bars
- *   SA-4 GUITAR  2 units  the tuner (nearest note, cents) and the chord's shape; history: the cents
+ *   CM-1 CHORDS  3 units  the key, the chord now; history: the 12 pitch classes and each chord change
+ *   CM-2 NOTES   3 units  the sounding notes; history: up to five voice lines over a keyboard
+ *   CM-3 RHYTHM  2 units  the tempo and the beat in the bar; history: the attacks, beats and bars
+ *   CM-4 GUITAR  2 units  the tuner (nearest note, cents) and the chord's shape; history: the cents
  * Each history runs down from the top (newest), 0.1 s a step; the wheel goes back through 5 minutes,
  * a double-click comes back to now. The analysis is engine.ts / glide.ts.
  */
@@ -29,10 +29,10 @@ const ROW = 2; // px a window (0.1 s)
 
 type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar';
 const MODS: { id: ModId; model: string; does: string; units: number; screens: number[] }[] = [
-  { id: 'chords', model: 'SA-1', does: 'CHORDS', units: 3, screens: [8, 8] },
-  { id: 'notes', model: 'SA-2', does: 'NOTES', units: 3, screens: [17] },
-  { id: 'rhythm', model: 'SA-3', does: 'RHYTHM', units: 2, screens: [9] },
-  { id: 'guitar', model: 'SA-4', does: 'GUITAR', units: 2, screens: [9] },
+  { id: 'chords', model: 'CM-1', does: 'CHORDS', units: 3, screens: [8, 8] },
+  { id: 'notes', model: 'CM-2', does: 'NOTES', units: 3, screens: [17] },
+  { id: 'rhythm', model: 'CM-3', does: 'RHYTHM', units: 2, screens: [9] },
+  { id: 'guitar', model: 'CM-4', does: 'GUITAR', units: 2, screens: [9] },
 ];
 
 export class ScanalyzersView {
