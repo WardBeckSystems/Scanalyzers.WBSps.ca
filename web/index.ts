@@ -24,8 +24,6 @@ const dotMatrix = (text: string, cols = text.length): string => {
 /** dot-matrix spelling: the font has # and b, not ♯ ♭ */
 const ascii = (s: string) => s.replace(/♯/g, '#').replace(/♭/g, 'b').toUpperCase();
 
-/** Song Glide's voice colours, lowest line → highest */
-const VOICE_COLOURS = ['#f5c542', '#ece27a', '#d6ec8c', '#7fe3f0', '#f4f4ef'];
 /** the zoom: px a window (0.1 s), the NOTES keys shown, the GUITAR cents either side */
 const Z0 = { row: 2, lo: MIDI_LO - 0.5, hi: MIDI_HI + 0.5, cents: 50 };
 const Z = { ...Z0 };
@@ -143,7 +141,9 @@ export class ScanalyzersView {
   }
 }
 
-interface G { ctx: CanvasRenderingContext2D; w: number; h: number; ink: string; dim: string }
+/** The theme's meter face colours (--sz-*, css/themes/<theme>.css): lettering, the traces, the red, in tune, the grid */
+interface G { ctx: CanvasRenderingContext2D; w: number; h: number; ink: string; mark: string; mark2: string; red: string; ok: string; dim: string }
+const tok = (cs: CSSStyleDeclaration, k: string, d: string) => cs.getPropertyValue(k).trim() || d;
 /** The canvas at the device's pixels, in CSS pixels; null while it has no size */
 function sized(c: HTMLCanvasElement): G | null {
   const w = c.clientWidth, h = c.clientHeight;
@@ -154,7 +154,8 @@ function sized(c: HTMLCanvasElement): G | null {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const cs = getComputedStyle(c);
-  return { ctx, w, h, ink: cs.color || '#e6eaee', dim: cs.getPropertyValue('--sz-grid').trim() || 'rgba(255,255,255,0.08)' };
+  return { ctx, w, h, ink: tok(cs, '--sz-label', '#141008'), mark: tok(cs, '--sz-ink', '#141008'), mark2: tok(cs, '--sz-ink2', '#991b1b'),
+    red: tok(cs, '--sz-red', '#c1121f'), ok: tok(cs, '--sz-ok', '#15803d'), dim: tok(cs, '--sz-grid', 'rgba(20, 16, 8, 0.28)') };
 }
 
 const LABEL = '600 9px ui-monospace, monospace';
@@ -174,8 +175,9 @@ function drawChords(g: G, rows: Win[]): void {
     for (let i = 0; i < 12; i++) {
       const a = r.chroma[i]! / mx;
       if (a < 0.08) continue;
-      ctx.fillStyle = `rgba(255, 176, 46, ${(a * a).toFixed(3)})`;
+      ctx.fillStyle = g.mark; ctx.globalAlpha = a * a;
       ctx.fillRect(i * cw + 0.5, y, cw - 1, Math.max(2, Z.row));
+      ctx.globalAlpha = 1;
     }
   });
   // a chord's name at its newest step; a rule where it began
@@ -186,8 +188,9 @@ function drawChords(g: G, rows: Win[]): void {
     let j = k;
     while (j + 1 < rows.length && rows[j + 1]!.chord === c) j++;
     if (c) {
-      ctx.fillStyle = 'rgba(255, 176, 46, 0.18)';
+      ctx.fillStyle = g.mark; ctx.globalAlpha = 0.12;
       ctx.fillRect(lx - 3, top + k * Z.row, w - lx + 3, (j - k + 1) * Z.row - 1);
+      ctx.globalAlpha = 1;
       if ((j - k + 1) * Z.row >= 10) { ctx.fillStyle = g.ink; ctx.fillText(c, lx, top + k * Z.row + 10); }
     }
     k = j + 1;
@@ -209,7 +212,7 @@ function drawNotes(g: G, rows: Win[]): void {
   }
   ctx.lineWidth = 4; ctx.lineCap = 'round';
   for (let v = 0; v < VOICES; v++) {
-    ctx.strokeStyle = VOICE_COLOURS[v]!;
+    ctx.strokeStyle = v % 2 ? g.mark2 : g.mark; // neighbouring lines told apart: ink, red, ink…
     ctx.beginPath();
     let pen = false, prev = NaN;
     rows.forEach((r, k) => {
@@ -233,11 +236,11 @@ function drawRhythm(g: G, rows: Win[]): void {
     const y = k * Z.row;
     if (y > h) return;
     if (r.beat) {
-      ctx.fillStyle = r.beat === 2 ? 'rgba(255, 59, 47, 0.9)' : g.dim;
+      ctx.fillStyle = r.beat === 2 ? g.red : g.dim;
       ctx.fillRect(0, y, w, r.beat === 2 ? 2 : 1);
       if (r.beat === 2 && ++bar) { ctx.fillStyle = g.ink; ctx.font = LABEL; ctx.textAlign = 'right'; ctx.fillText('▸', w - 2, y + 9); }
     }
-    if (r.onset > 0) { ctx.fillStyle = '#ffb02e'; ctx.fillRect(0, y, Math.max(3, r.onset * w * 0.85), Math.max(4, Z.row)); }
+    if (r.onset > 0) { ctx.fillStyle = g.mark; ctx.fillRect(0, y, Math.max(3, r.onset * w * 0.85), Math.max(4, Z.row)); }
   });
 }
 
@@ -256,8 +259,9 @@ const IN_TUNE = 5;
 function drawCents(g: G, rows: Win[]): void {
   const { ctx, w, h } = g;
   const x = (c: number) => w / 2 + (c / Z.cents) * (w / 2 - 4);
-  ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+  ctx.fillStyle = g.ok; ctx.globalAlpha = 0.18;
   ctx.fillRect(x(-IN_TUNE), 0, x(IN_TUNE) - x(-IN_TUNE), h);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = g.dim;
   const step = Z.cents > 30 ? 25 : Z.cents > 12 ? 10 : 5;
   ctx.font = LABEL; ctx.textAlign = 'center';
@@ -267,8 +271,10 @@ function drawCents(g: G, rows: Win[]): void {
     if (y > h) return;
     const t = tuning(r.hz);
     if (!t) return;
-    ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? '#4ade80' : t.string >= 0 ? '#ffb02e' : 'rgba(255, 176, 46, 0.45)';
+    ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? g.ok : g.mark;
+    ctx.globalAlpha = t.string >= 0 || Math.abs(t.cents) <= IN_TUNE ? 1 : 0.45;
     ctx.fillRect(x(t.cents) - 3, y, 6, Math.max(3, Z.row));
+    ctx.globalAlpha = 1;
   });
 }
 
@@ -279,9 +285,9 @@ function drawTuner(g: G, t: Tune | null): void {
   ctx.font = '700 11px Helvetica Neue, Helvetica, Arial, sans-serif'; ctx.textAlign = 'center';
   STRING_NAMES.forEach((s, i) => {
     const on = t?.string === i;
-    ctx.fillStyle = on ? (Math.abs(t!.cents) <= IN_TUNE ? '#4ade80' : '#ffb02e') : g.dim;
+    ctx.fillStyle = on ? (Math.abs(t!.cents) <= IN_TUNE ? g.ok : g.red) : g.dim;
     ctx.beginPath(); ctx.arc(i * sw + sw / 2, 9, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = on ? '#111' : g.ink;
+    ctx.fillStyle = on ? '#fff' : g.ink;
     ctx.fillText(s, i * sw + sw / 2, 13);
   });
   const y0 = 24, x = (c: number) => w / 2 + (c / 50) * (w / 2 - 6);
@@ -291,10 +297,11 @@ function drawTuner(g: G, t: Tune | null): void {
     ctx.fillRect(x(c), y0, 1, big ? 8 : 5);
     if (big) ctx.fillText(c > 0 ? `+${c}` : `${c}`, x(c), h - 2);
   }
-  ctx.fillStyle = 'rgba(34, 197, 94, 0.3)';
+  ctx.fillStyle = g.ok; ctx.globalAlpha = 0.3;
   ctx.fillRect(x(-IN_TUNE), y0, x(IN_TUNE) - x(-IN_TUNE), h - y0 - 12);
+  ctx.globalAlpha = 1;
   if (t) {
-    ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? '#4ade80' : '#ff3b2f';
+    ctx.fillStyle = Math.abs(t.cents) <= IN_TUNE ? g.ok : g.red;
     ctx.fillRect(x(Math.max(-50, Math.min(50, t.cents))) - 3, y0, 6, h - y0 - 12);
   }
 }
@@ -312,7 +319,7 @@ function drawShape(g: G, chord: string | null): void {
   const first = windowStart(frets);
   const bx = w * 0.2, bw = w * 0.6, by = 26, bh = h - by - 6, sg = bw / 5, fg = bh / 5;
   ctx.fillText(c.name, w / 2, 11);
-  ctx.strokeStyle = g.ink; ctx.lineWidth = 1;
+  ctx.strokeStyle = g.mark; ctx.lineWidth = 1;
   for (let s = 0; s < 6; s++) { ctx.beginPath(); ctx.moveTo(bx + s * sg, by); ctx.lineTo(bx + s * sg, by + bh); ctx.stroke(); }
   for (let f = 0; f <= 5; f++) { ctx.lineWidth = f === 0 && first === 1 ? 3 : 1; ctx.beginPath(); ctx.moveTo(bx, by + f * fg); ctx.lineTo(bx + bw, by + f * fg); ctx.stroke(); }
   if (first > 1) { ctx.textAlign = 'right'; ctx.font = LABEL; ctx.fillText(`${first}fr`, bx - 4, by + fg / 2 + 3); }
@@ -322,7 +329,7 @@ function drawShape(g: G, chord: string | null): void {
     const sx = bx + s * sg;
     if (f === null) { ctx.fillStyle = g.ink; ctx.fillText('×', sx, by - 3); return; }
     if (f === 0) { ctx.strokeStyle = g.ink; ctx.beginPath(); ctx.arc(sx, by - 6, 3, 0, Math.PI * 2); ctx.stroke(); return; }
-    ctx.fillStyle = s === low ? '#f5c542' : g.ink;
+    ctx.fillStyle = s === low ? g.red : g.mark;
     ctx.beginPath(); ctx.arc(sx, by + (f - first + 0.5) * fg, Math.min(sg, fg) * 0.32, 0, Math.PI * 2); ctx.fill();
   });
 }
