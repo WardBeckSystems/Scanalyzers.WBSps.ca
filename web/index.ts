@@ -149,8 +149,11 @@ export class ScanalyzersView {
     // SLOW: the guess of the 2 s up to the top of the history, and how likely
     const guess = slow ? chordOdds(sumChroma(h, Math.max(0, end - BLOCK), end))[0] : undefined;
     this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.p * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
-    const notes = now ? [...now.voices].filter((v) => !isNaN(v)).map((v) => ascii(noteName(v))) : [];
-    this.screen('notes0', notes.length ? notes.join(' ') : '--', 17);
+    // every voice in its own place, three characters each (user, 2026-12-05: "always be 3 chars so they dont bounce
+    // around"): D3 and C#3 the same width, a quiet voice blank
+    const voices = now ? [...now.voices] : [];
+    const notes = Array.from({ length: VOICES }, (_, k) => { const v = voices[k]; return (v === undefined || isNaN(v) ? '' : ascii(noteName(v))).padEnd(3).slice(0, 3); });
+    this.screen('notes0', notes.some((n) => n.trim()) ? notes.join(' ') : '--', VOICES * 4 - 1);
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
