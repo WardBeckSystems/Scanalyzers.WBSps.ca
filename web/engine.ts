@@ -17,6 +17,11 @@ const KEEP = 3000;
 const N = 8192;
 const FLUX_N = 2048, FLUX_HOP = 1024;
 const SILENT_RMS = 0.003; // ≈ −50 dBFS: below it a window is silence
+/** CM-5 SPECTRUM / CM-6 WATERFALL: the window's spectrum in BANDS log bands, F_LO … F_HI, each a byte: 0 = DB_FLOOR
+ *  dBFS or under, 255 = 0 dBFS (the Scanalyzer's spectrum: log bands, each the loudest bin in it) */
+export const BANDS = 120, F_LO = 30, F_HI = 16000, DB_FLOOR = -96;
+/** a band's centre, Hz */
+export const bandHz = (b: number) => F_LO * Math.pow(F_HI / F_LO, (b + 0.5) / BANDS);
 
 export interface Win {
   /** the engine's clock, seconds */
@@ -32,6 +37,15 @@ export interface Win {
   rms: number;
   /** the window's pitch classes, C = 0, summing to 1 (all 0: silence) */
   chroma: Float32Array;
+  /** the spectrum, BANDS log bands (bytes, DB_FLOOR … 0 dBFS); all 0: silence */
+  spec: Uint8Array;
+  /** the loudest band's centre, Hz (−1: silence), and its level, dBFS */
+  peakHz: number;
+  peakDb: number;
+  /** the song assay (SCANALYZER songAssay): spectral centroid, Hz; flatness 0 (tonal) … 1 (noise); crest factor, dB */
+  centroid: number;
+  flatness: number;
+  crest: number;
 }
 
 export class ScanEngine {
@@ -60,6 +74,9 @@ export class ScanEngine {
   private fhan = new Float64Array(FLUX_N);
   private prevMag = new Float64Array(FLUX_N >> 1);
   private binMidi = new Int16Array(N >> 1);
+  /** each band's first and last bin (at least one) */
+  private bandLo = new Int32Array(BANDS);
+  private bandHi = new Int32Array(BANDS);
   private binRate = 0;
   private prevVoices = new Array<number>(VOICES).fill(NaN);
   private gap = new Array<number>(VOICES).fill(0);
@@ -155,17 +172,44 @@ export class ScanEngine {
         const m = Math.round(69 + 12 * Math.log2((k * sr) / N / 440));
         if (m >= MIDI_LO && m <= MIDI_HI) this.binMidi[k] = m - MIDI_LO;
       }
+      for (let b = 0; b < BANDS; b++) {
+        const lo = F_LO * Math.pow(F_HI / F_LO, b / BANDS), hi = F_LO * Math.pow(F_HI / F_LO, (b + 1) / BANDS);
+        const k0 = Math.max(1, Math.round((lo * N) / sr)), k1 = Math.min(half - 1, Math.round((hi * N) / sr) - 1);
+        this.bandLo[b] = Math.min(k0, half - 1); this.bandHi[b] = Math.max(this.bandLo[b]!, k1);
+      }
     }
     const b = this.last(N, this.winBuf);
-    let sq = 0;
-    for (let i = 0; i < N; i++) { const v = b[i]!; sq += v * v; this.re[i] = v * this.han[i]!; this.im[i] = 0; }
+    let sq = 0, pk = 0;
+    for (let i = 0; i < N; i++) { const v = b[i]!; sq += v * v; if (Math.abs(v) > pk) pk = Math.abs(v); this.re[i] = v * this.han[i]!; this.im[i] = 0; }
     const rms = Math.sqrt(sq / N);
+    const spec = new Uint8Array(BANDS);
+    let peakHz = -1, peakDb = DB_FLOOR, centroid = 0, flatness = 0;
+    const crest = rms > 0 ? 20 * Math.log10(pk / rms) : 0;
     const t = this.now;
     const voices = new Float32Array(VOICES).fill(NaN);
     let label: string | null = null, hz = -1;
     const wc = new Float32Array(12);
     if (rms >= SILENT_RMS) {
       this.fft.transform(this.re, this.im);
+      // the spectrum in log bands (a full-scale sine: |X| = N / 4, 0 dBFS), the centroid and the flatness
+      const toDb = 4 / N;
+      let top = 0, topK = -1, fs = 0, ms = 0, lg = 0, pw = 0, nb = 0;
+      for (let k = 1; k < half; k++) {
+        const mg = Math.hypot(this.re[k]!, this.im[k]!);
+        const f = (k * sr) / N;
+        fs += f * mg; ms += mg;
+        if (f >= F_LO && f <= F_HI) { const p2 = mg * mg + 1e-20; lg += Math.log(p2); pw += p2; nb++; }
+      }
+      for (let bd = 0; bd < BANDS; bd++) {
+        let m = 0, mk = -1;
+        for (let k = this.bandLo[bd]!; k <= this.bandHi[bd]!; k++) { const v = Math.hypot(this.re[k]!, this.im[k]!); if (v > m) { m = v; mk = k; } }
+        const db = 20 * Math.log10(m * toDb + 1e-12);
+        spec[bd] = Math.max(0, Math.min(255, Math.round(((db - DB_FLOOR) / -DB_FLOOR) * 255)));
+        if (m > top) { top = m; topK = mk; }
+      }
+      if (topK > 0) { peakHz = (topK * sr) / N; peakDb = 20 * Math.log10(top * toDb + 1e-12); }
+      centroid = ms > 0 ? fs / ms : 0;
+      flatness = nb && pw > 0 ? Math.exp(lg / nb) / (pw / nb) : 0;
       const e = new Float32Array(NB);
       for (let k = 1; k < half; k++) {
         const bin = this.binMidi[k]!;
@@ -217,7 +261,7 @@ export class ScanEngine {
         beat = this.beatInBar === 0 ? 2 : 1;
       }
     } else this.beatInBar = -1;
-    this.history.push({ t, voices, chord: this.chord, onset: this.pendingOnset, beat, hz, rms, chroma: wc });
+    this.history.push({ t, voices, chord: this.chord, onset: this.pendingOnset, beat, hz, rms, chroma: wc, spec, peakHz, peakDb, centroid, flatness, crest: rms >= SILENT_RMS ? crest : 0 });
     this.pendingOnset = 0;
     if (this.history.length > KEEP) this.history.splice(0, this.history.length - KEEP);
     this.changed.forEach((fn) => fn());

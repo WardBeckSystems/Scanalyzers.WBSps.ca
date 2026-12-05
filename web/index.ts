@@ -14,7 +14,7 @@
  */
 import { audio } from '../../src/audio/audio-engine';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
-import type { Win } from './engine';
+import { BANDS, F_LO, F_HI, DB_FLOOR, type Win } from './engine';
 import { scan } from './scan';
 import { onShown, ShownFrames } from '../../src/modules/visible-loop';
 import { MIDI_LO, MIDI_HI, NOTE_NAMES, VOICES, chordOdds, noteName } from './glide';
@@ -35,14 +35,21 @@ const Z = { ...Z0 };
 const BLOCK = 20;
 const SLOW_KEY = 'xtm.sz.slow';
 let slow = (() => { try { return localStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } })();
+/** CM-6: the waterfall flat (the Scanalyzer's Sunset spectrogram) or as ridgelines (its 3d spectrum) */
+const RIDGE_KEY = 'xtm.sz.3d';
+let ridge = (() => { try { return localStorage.getItem(RIDGE_KEY) === '1'; } catch { return false; } })();
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar';
+type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
 const MODS: { id: ModId; model: string; does: string; units: number; screens: number[] }[] = [
   { id: 'chords', model: 'CM-1', does: 'CHORDS', units: 3, screens: [8, 8] },
   { id: 'notes', model: 'CM-2', does: 'NOTES', units: 3, screens: [17] },
   { id: 'rhythm', model: 'CM-3', does: 'RHYTHM', units: 2, screens: [9] },
   { id: 'guitar', model: 'CM-4', does: 'GUITAR', units: 2, screens: [9] },
+  // the Scanalyzer's other data tools (user, 2026-12-05: "all of them in the data scanalizers"), a second rack of ten
+  { id: 'spectrum', model: 'CM-5', does: 'SPECTRUM', units: 4, screens: [9] },
+  { id: 'waterfall', model: 'CM-6', does: 'WATERFALL', units: 4, screens: [9] },
+  { id: 'assay', model: 'CM-7', does: 'ASSAY', units: 2, screens: [9] },
 ];
 
 export class ScanalyzersView {
@@ -74,12 +81,13 @@ export class ScanalyzersView {
       this.dirty = true;
     }, { passive: false });
     this.el.addEventListener('click', (e) => {
-      const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow]');
+      const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
       if (!k) return;
-      slow = !slow;
-      try { localStorage.setItem(SLOW_KEY, slow ? '1' : '0'); } catch {}
-      k.classList.toggle('active', slow);
-      k.setAttribute('aria-pressed', String(slow));
+      const isSlow = k.hasAttribute('data-sz-slow');
+      const on = isSlow ? (slow = !slow) : (ridge = !ridge);
+      try { localStorage.setItem(isSlow ? SLOW_KEY : RIDGE_KEY, on ? '1' : '0'); } catch {}
+      k.classList.toggle('active', on);
+      k.setAttribute('aria-pressed', String(on));
       this.dirty = true;
     });
     this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(Z, Z0); this.dirty = true; } });
@@ -104,7 +112,8 @@ export class ScanalyzersView {
   private slot(m: (typeof MODS)[number]): string {
     const w = 175 * m.units;
     const lamps = m.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((n) => `<i data-sz-beat="${n - 1}"><b>${n}</b></i>`).join('')}</div>` : '';
-    const keys = m.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>` : '';
+    const keys = m.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
+      : m.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
     const box = m.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = m.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
     return `<div class="ir-slot sz-slot" data-rack-units="${m.units}" style="width:${w}px;min-width:${w}px">
@@ -144,6 +153,10 @@ export class ScanalyzersView {
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
+    const pk = now && now.peakHz > 0 ? now : null;
+    this.screen('spectrum0', pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHz / 440))))} ${hzText(pk.peakHz)}` : '--', 9);
+    this.screen('waterfall0', pk ? `${Math.round(pk.peakDb)} DBFS` : '-- DBFS', 9);
+    this.screen('assay0', now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {
       this.beat = beat;
@@ -157,6 +170,9 @@ export class ScanalyzersView {
       if (id === 'chords') { if (slow) drawGuesses(g, h, end); else drawChords(g, rows); }
       else if (id === 'notes') drawNotes(g, rows);
       else if (id === 'rhythm') drawRhythm(g, rows);
+      else if (id === 'spectrum') drawSpectrum(g, rows);
+      else if (id === 'waterfall') { if (ridge) drawRidges(g, rows); else drawWaterfall(g, rows); }
+      else if (id === 'assay') drawAssay(g, rows);
       else drawCents(g, rows);
     }
     // the tuner and the chord box drawn again only when what they show (or their size, or the theme) changed
@@ -398,4 +414,153 @@ function drawShape(g: G, chord: string | null): void {
     ctx.fillStyle = s === low ? g.red : g.mark;
     ctx.beginPath(); ctx.arc(sx, by + (f - first + 0.5) * fg, Math.min(sg, fg) * 0.32, 0, Math.PI * 2); ctx.fill();
   });
+}
+
+
+/* ---- CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY: the Scanalyzer's Examiner layers (spectrum, waterfall freq, 3d
+   spectrum) and its song assay, live. Frequency across on a log scale, F_LO … F_HI, as the Scanalyzer draws it. ---- */
+
+/** 440 → "440HZ", 4210 → "4.2KHZ" */
+function hzText(hz: number): string {
+  return hz >= 10000 ? `${(hz / 1000).toFixed(0)}KHZ` : hz >= 1000 ? `${(hz / 1000).toFixed(1)}KHZ` : `${Math.round(hz)}HZ`;
+}
+const LOG_SPAN = Math.log(F_HI / F_LO);
+/** Hz onto 0 … 1 across */
+const fx = (hz: number) => Math.log(hz / F_LO) / LOG_SPAN;
+
+/** The A of each octave (A1 55 Hz … A9) and its name, the Scanalyzer's axis marks; a rule down the window */
+function octaveMarks(g: G, top: number, bottom: number, labels = true): void {
+  const { ctx, w } = g;
+  ctx.font = LABEL; ctx.textAlign = 'center';
+  for (let o = 1, hz = 55; hz <= F_HI; o++, hz *= 2) {
+    const x = fx(hz) * w;
+    ctx.fillStyle = g.dim; ctx.fillRect(Math.round(x), top, 1, bottom - top);
+    if (labels) { ctx.fillStyle = g.ink; ctx.fillText(`A${o}`, x, bottom + 9); }
+  }
+}
+
+/** CM-5: the spectrum now, filled, and its peak held over the last 3 s; the loudest note marked */
+function drawSpectrum(g: G, rows: Win[]): void {
+  const { ctx, w, h } = g;
+  const now = rows[0];
+  const top = 4, bot = h - 12, ph = bot - top;
+  // dB rules every 12 dB, labelled at the right
+  ctx.font = LABEL; ctx.textAlign = 'right';
+  for (let d = 0; d >= DB_FLOOR; d -= 12) {
+    const y = top + (d / DB_FLOOR) * ph;
+    ctx.fillStyle = g.dim; ctx.fillRect(0, Math.round(y), w, 1);
+    if (d > DB_FLOOR) { ctx.fillStyle = g.ink; ctx.fillText(`${d}`, w - 2, y + 9); }
+  }
+  octaveMarks(g, top, bot);
+  if (!now) return;
+  const y = (v: number) => bot - (v / 255) * ph;
+  const bx = (b: number) => ((b + 0.5) / BANDS) * w;
+  // the held peak: the loudest of each band over the last 30 windows
+  const hold = new Uint8Array(BANDS);
+  for (const r of rows.slice(0, 30)) for (let b = 0; b < BANDS; b++) if (r.spec[b]! > hold[b]!) hold[b] = r.spec[b]!;
+  ctx.beginPath(); ctx.moveTo(0, bot);
+  for (let b = 0; b < BANDS; b++) ctx.lineTo(bx(b), y(now.spec[b]!));
+  ctx.lineTo(w, bot); ctx.closePath();
+  ctx.fillStyle = g.mark; ctx.globalAlpha = 0.35; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = g.mark; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.beginPath();
+  for (let b = 0; b < BANDS; b++) (b ? ctx.lineTo : ctx.moveTo).call(ctx, bx(b), y(hold[b]!));
+  ctx.strokeStyle = g.red; ctx.lineWidth = 1; ctx.stroke();
+  if (now.peakHz > 0) { ctx.fillStyle = g.red; ctx.fillRect(Math.round(fx(now.peakHz) * w) - 1, top, 2, ph); }
+}
+
+/** The Scanalyzer's Sunset colour table (Sonic Visualiser): black, violet, red, orange, yellow, white */
+const SUNSET: [number, number, number, number][] = [[0, 6, 2, 10], [0.3, 60, 15, 90], [0.55, 179, 32, 74], [0.75, 240, 96, 42], [0.9, 251, 192, 64], [1, 255, 251, 224]];
+const LUT = (() => {
+  const t = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const v = i / 255;
+    let k = 0;
+    while (k < SUNSET.length - 2 && v > SUNSET[k + 1]![0]) k++;
+    const [a0, r0, g0, b0] = SUNSET[k]!, [a1, r1, g1, b1] = SUNSET[k + 1]!;
+    const f = (v - a0) / (a1 - a0);
+    t[i * 3] = r0 + (r1 - r0) * f; t[i * 3 + 1] = g0 + (g1 - g0) * f; t[i * 3 + 2] = b0 + (b1 - b0) * f;
+  }
+  return t;
+})();
+/** a band's byte onto the table: the bottom 30 dB of the range dark (the Scanalyzer's −80 dB floor) */
+const shade = (v: number) => Math.max(0, Math.min(255, Math.round(((v / 255) * -DB_FLOOR - (-DB_FLOOR - 80)) / 80 * 255)));
+
+let wfCanvas: HTMLCanvasElement | null = null;
+/** CM-6: the waterfall, newest at the top, a row each 0.1 s (the zoom's row height), in Sunset */
+function drawWaterfall(g: G, rows: Win[]): void {
+  const { ctx, w, h } = g;
+  const n = Math.min(rows.length, Math.ceil(h / Z.row));
+  ctx.fillStyle = `rgb(${SUNSET[0]![1]}, ${SUNSET[0]![2]}, ${SUNSET[0]![3]})`; ctx.fillRect(0, 0, w, h);
+  if (n) {
+    wfCanvas ??= document.createElement('canvas');
+    if (wfCanvas.width !== BANDS || wfCanvas.height !== n) { wfCanvas.width = BANDS; wfCanvas.height = n; }
+    const oc = wfCanvas.getContext('2d')!;
+    const img = oc.createImageData(BANDS, n);
+    for (let r = 0; r < n; r++) {
+      const sp = rows[r]!.spec;
+      for (let b = 0; b < BANDS; b++) {
+        const i = (r * BANDS + b) * 4, c = shade(sp[b]!) * 3;
+        img.data[i] = LUT[c]!; img.data[i + 1] = LUT[c + 1]!; img.data[i + 2] = LUT[c + 2]!; img.data[i + 3] = 255;
+      }
+    }
+    oc.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(wfCanvas, 0, 0, BANDS, n, 0, 0, w, n * Z.row);
+  }
+  ctx.globalAlpha = 0.5; octaveMarks({ ...g, dim: 'rgba(255,255,255,0.25)', ink: '#fff' }, 0, h - 11); ctx.globalAlpha = 1;
+}
+
+/** CM-6 3D: the spectra as ridgelines (the Scanalyzer's 3d spectrum), the newest at the front (bottom), each hiding
+ *  what is behind it, coloured along Sunset by how recent */
+function drawRidges(g: G, rows: Win[]): void {
+  const { ctx, w, h } = g;
+  const bg = `rgb(${SUNSET[0]![1]}, ${SUNSET[0]![2]}, ${SUNSET[0]![3]})`;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  const LINES = 32, step = Math.max(1, Math.round(4 / Math.max(0.5, Z.row / 2)));
+  const depth = (h - 30) / LINES, amp = h * 0.32;
+  for (let i = LINES - 1; i >= 0; i--) {
+    const r = rows[i * step];
+    if (!r) continue;
+    const base = h - 14 - i * depth, inset = (i / LINES) * w * 0.12;
+    const x = (b: number) => inset + ((b + 0.5) / BANDS) * (w - 2 * inset);
+    ctx.beginPath(); ctx.moveTo(inset, base);
+    for (let b = 0; b < BANDS; b++) ctx.lineTo(x(b), base - (shade(r.spec[b]!) / 255) * amp);
+    ctx.lineTo(w - inset, base); ctx.closePath();
+    ctx.fillStyle = bg; ctx.fill();
+    const c = Math.round(255 * (1 - i / LINES) * 0.85 + 30) * 3;
+    ctx.strokeStyle = `rgb(${LUT[c]}, ${LUT[c + 1]}, ${LUT[c + 2]})`; ctx.lineWidth = i ? 1 : 1.6; ctx.stroke();
+  }
+  ctx.globalAlpha = 0.5; octaveMarks({ ...g, dim: 'rgba(255,255,255,0)', ink: '#fff' }, h - 12, h - 11); ctx.globalAlpha = 1;
+}
+
+/** CM-7: the song assay over time (newest at the top): the spectral centroid as a line on the log frequency scale,
+ *  the flatness (tonal … noise) red, the crest factor as a bar from the left */
+function drawAssay(g: G, rows: Win[]): void {
+  const { ctx, w, h } = g;
+  const top = 12;
+  ctx.font = LABEL; ctx.textAlign = 'left'; ctx.fillStyle = g.ink; ctx.fillText('CENTROID', 2, 9);
+  ctx.textAlign = 'right'; ctx.fillStyle = g.red; ctx.fillText('FLAT', w - 2, 9);
+  for (const hz of [100, 1000, 10000]) { ctx.fillStyle = g.dim; ctx.fillRect(Math.round(fx(hz) * w), top, 1, h - top); }
+  rows.forEach((r, k) => {
+    const y = top + k * Z.row;
+    if (y > h || r.crest <= 0) return;
+    ctx.fillStyle = g.mark; ctx.globalAlpha = 0.18;
+    ctx.fillRect(0, y, Math.min(1, r.crest / 24) * w, Math.max(1, Z.row));
+    ctx.globalAlpha = 1;
+  });
+  const line = (val: (r: Win) => number, col: string) => {
+    ctx.beginPath(); let pen = false;
+    rows.forEach((r, k) => {
+      const y = top + k * Z.row + Z.row / 2;
+      if (y > h) return;
+      if (r.crest <= 0) { pen = false; return; }
+      const x = val(r) * w;
+      if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      pen = true;
+    });
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+  };
+  line((r) => clamp(fx(Math.max(F_LO, r.centroid)), 0, 1), g.mark);
+  line((r) => clamp(Math.sqrt(r.flatness), 0, 1), g.red); // √: music sits low on the flatness
 }
