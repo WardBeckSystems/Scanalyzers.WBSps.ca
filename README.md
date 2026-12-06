@@ -19,7 +19,7 @@ when wide enough) and the GUITAR cents about the pointer; a double-click returns
 
 `web/scan.ts` hands every metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`), off the page's
 thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the rack is on
-screen; the history kept stays. `web/glide.ts` is the analysis; `web/index.ts` draws the rack; `web/scanalyzers.css`.
+screen; the history kept stays. `web/glide.ts` is the analysis; one file per module draws it (`web/CM-1.ts` CHORDS … `web/CM-7.ts` ASSAY), the parts they share in `web/kit.ts`; `web/index.ts` assembles the rack; `web/scanalyzers.css`.
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved, except the parts ported
 from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
