@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
  * The SCANALYZERS' live engine: the Scanalyzer's Song Glide and song assay (glide.ts) run on what the XTM
  * meters, as it is metered. Every 0.1 s (a Song Glide window) it takes the last 8192 samples (≈ 5 Hz bins,

@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
  * The Scanalyzer's song analysis, for a live input. Ported from APK.audio (MIT, Anthony Kuzub):
  *   SCANALYZER.Like.audio Web_Front/src/components/SongTab/songGlide.ts  chords, voices (Song Glide)
