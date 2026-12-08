@@ -1,0 +1,21 @@
+[submodule "CM-1.WBSps.ca"]
+	path = CM-1.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-1.WBSps.ca.git
+[submodule "CM-2.WBSps.ca"]
+	path = CM-2.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-2.WBSps.ca.git
+[submodule "CM-3.WBSps.ca"]
+	path = CM-3.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-3.WBSps.ca.git
+[submodule "CM-4.WBSps.ca"]
+	path = CM-4.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-4.WBSps.ca.git
+[submodule "CM-5.WBSps.ca"]
+	path = CM-5.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-5.WBSps.ca.git
+[submodule "CM-6.WBSps.ca"]
+	path = CM-6.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-6.WBSps.ca.git
+[submodule "CM-7.WBSps.ca"]
+	path = CM-7.WBSps.ca
+	url = https://github.com/WardBeckSystems/CM-7.WBSps.ca.git
