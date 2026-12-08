@@ -21,6 +21,7 @@ import { ascii, clamp, dotMatrix, sized, Z, Z0 } from './kit';
 import { BLOCK, drawChords, drawGuesses, sumChroma } from '../CM-1.WBSps.ca/web/CM-1';
 import { drawNotes } from '../CM-2.WBSps.ca/web/CM-2';
 import { drawRhythm } from '../CM-3.WBSps.ca/web/CM-3';
+import { FaceBall, faceBallFace } from '../../Visualizers.WBSps.ca/web/faceball';
 import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM-4';
 import { drawSpectrum, hzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
@@ -64,7 +65,11 @@ export class ScanalyzersView {
     });
     frames.watch(this.el);
     scan.onChange(() => { this.dirty = true; });
-    this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m)).join('')}</div>`;
+    // CM-10 4D FACE BALL (Visualizers.WBSps.ca) beside the music modules whenever their rack has 3 blanks free
+    // (user, 2026-12-08); a spare (rack-ratio.ts): it stands only in the blanks' room
+    this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m) + (m.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
+    const ball = this.el.querySelector<HTMLCanvasElement>('.sz-spare canvas');
+    if (ball) new FaceBall(ball);
     this.el.addEventListener('wheel', (e) => {
       if (!(e.target as HTMLElement).closest('.sz-hist')) return;
       e.preventDefault();
