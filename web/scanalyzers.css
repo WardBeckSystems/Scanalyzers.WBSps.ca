@@ -15,6 +15,14 @@
 .sz-mod canvas { display: block; width: 100%; box-sizing: border-box; border-radius: 3px; border: 2px solid var(--sz-bezel);
   background: linear-gradient(180deg, var(--sz-face-hi) 0%, var(--sz-face-mid) var(--sz-face-y), var(--sz-face-lo) 100%);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.08); }
+/* the windows are clear glass on the module in every theme (user, 2026-12-08: "clear translucent on the module",
+   "the dots should be white", "no more black"): the tokens set on the canvas itself so they win over each theme's */
+.sz-mod canvas, html body .sz-mod canvas {
+  --sz-ink: rgba(255, 255, 255, 0.9); --sz-ink2: #ffb02e; --sz-label: #ffffff; --sz-red: #ff4834; --sz-ok: #4ade80;
+  --sz-grid: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none;
+}
+.sz-mod .sz-screen { background: rgba(255, 255, 255, 0.04); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .sz-mod .sz-hist { flex: 1 1 auto; min-height: 0; cursor: ns-resize; }
 .sz-mod .sz-tuner { flex: none; height: 58px; }
 .sz-mod .sz-shape { flex: none; height: 120px; }
