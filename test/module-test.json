@@ -1,0 +1,5 @@
+{
+  "views": [
+    {"view": "scanalyzers", "minModules": 4, "models": ["CM-1", "CM-2", "CM-3", "CM-4"], "selectors": {".sz-screen": 4}}
+  ]
+}

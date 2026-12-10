@@ -21,6 +21,8 @@ when wide enough) and the GUITAR cents about the pointer; a double-click returns
 thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the rack is on
 screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Computer Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the rack; `web/scanalyzers.css`.
 
+Test procedure and link check: [TEST.md](TEST.md).
+
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved, except the parts ported
 from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
 the Song Glide and song assay analysis (SCANALYZER.Like.audio), the FFT (AUDIO.PitchClass-SongAnalyzer) and the pitch
