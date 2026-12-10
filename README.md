@@ -23,7 +23,7 @@ screen; the history kept stays. `web/glide.ts` is the analysis; each module its 
 
 Test procedure and link check: [TEST.md](TEST.md).
 
-Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved, except the parts ported
-from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
+Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version
+2.0 (http://www.apache.org/licenses/LICENSE-2.0), except the parts ported from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
 the Song Glide and song assay analysis (SCANALYZER.Like.audio), the FFT (AUDIO.PitchClass-SongAnalyzer) and the pitch
 detector (WEB.Frontend-Assets `pitch-detect.js`).
