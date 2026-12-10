@@ -1,4 +1,4 @@
-/*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
+/*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /* SCANALYZERS (Scanalyzers.WBSps.ca/web/index.ts): each module a red dot-matrix screen over a history window.
    Materials and ink from the theme tokens. */
 .sz-mod .sz-face { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
